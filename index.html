@@ -1,0 +1,138 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>
+<title>Luna Cycle Tracker</title>
+<style>
+/* layout: today ring + calendar, two columns on wide screens, one on phones */
+:root{--bg:#f6f4fb;--card:#fff;--fg:#251c3d;--mute:#6d6485;--line:#e4deef;--accent:#6a45c9;--on:#fff;--period:#d6336c;--soft:#fbdbe7;--fert:#cdeee8;--ov:#0c8576;
+--display:'Fraunces',Georgia,serif;--body:'Nunito',system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15101f;--card:#201930;--fg:#f0ecfa;--mute:#a79dc0;--line:#352b4b;--accent:#a98bff;--on:#180f2e;--period:#ff6b9b;--soft:#4d2038;--fert:#15433d;--ov:#4fd1bd;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#15101f;--card:#201930;--fg:#f0ecfa;--mute:#a79dc0;--line:#352b4b;--accent:#a98bff;--on:#180f2e;--period:#ff6b9b;--soft:#4d2038;--fert:#15433d;--ov:#4fd1bd;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 var(--body);margin:0}
+.wrap{max-width:920px;margin:auto;padding-block:20px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2{font-family:var(--display);margin:0;line-height:1.2}h1{font-size:28px}h2{font-size:19px;margin-bottom:10px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px;align-items:start}
+@media(max-width:700px){.grid{grid-template-columns:minmax(0,1fr)}}
+.col{display:grid;gap:16px;min-width:0}
+section{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;min-width:0}
+.mute{color:var(--mute);font-size:13px}
+button,input,textarea{font:inherit;color:inherit}
+button{background:transparent;border:1px solid var(--line);border-radius:99px;padding:7px 14px;cursor:pointer}
+button.main,button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:700}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+label{display:block;font-size:13px;color:var(--mute)}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ring{display:block;width:100%;max-width:270px;margin:6px auto}
+dl{margin:0}dl div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}dd{margin:0;font-weight:700;text-align:right}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.cal span{font-size:12px;color:var(--mute)}
+.cal button{padding:0;aspect-ratio:1;border:2px solid transparent;border-radius:50%;position:relative;font-variant-numeric:tabular-nums}
+.cal .p,.key .p{background:var(--period);color:var(--on)}
+.cal .q,.key .q{background:var(--soft)}
+.cal .f,.key .f{background:var(--fert)}
+.cal .o,.key .o{background:var(--ov);color:var(--on)}
+.cal .today{border-color:var(--fg)}.cal .sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.cal .note::after{content:"";position:absolute;bottom:3px;left:calc(50% - 2px);width:4px;height:4px;border-radius:50%;background:currentColor}
+.key{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px;font-size:12px}.key i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px}
+#demo{margin-top:12px;border-style:dashed}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600&family=Nunito:wght@400;700&display=swap">
+<main class="wrap">
+<h1 id="hello">Luna</h1><div class="mute" id="date"></div>
+<section id="demo" class="row"><span>You are viewing <b>example data</b>.</span><button class="main" id="start">Enter your own details</button></section>
+<div class="grid">
+<div class="col">
+<section aria-live="polite"><svg class="ring" id="ring" viewBox="0 0 220 220" role="img"></svg><p id="tip" style="text-align:center"></p><dl id="facts"></dl></section>
+<section><h2>Next cycles</h2><dl id="next"></dl></section>
+</div>
+<div class="col">
+<section><div class="row" style="justify-content:space-between"><button id="prev" aria-label="Previous month">‹</button><h2 id="month" style="margin:0"></h2><button id="fwd" aria-label="Next month">›</button></div>
+<div class="cal" id="cal" style="margin-top:12px"></div>
+<div class="key"><span><i class="p"></i>Period</span><span><i class="q"></i>Expected period</span><span><i class="f"></i>Fertile window</span><span><i class="o"></i>Ovulation</span></div></section>
+<section><h2 id="daytitle"></h2><div class="row"><button class="main" id="mark"></button></div><p class="mute" id="msg"></p><div class="row" id="chips"></div></section>
+<section id="settings"><h2>Details</h2><div class="form">
+<label>Her name<input id="name" maxlength="30"></label><label>Last period started<input type="date" id="last"></label>
+<label>Cycle length (days)<input type="number" id="cyc" min="18" max="60"></label><label>Period length (days)<input type="number" id="len" min="1" max="12"></label></div>
+<button class="main" id="save">Save details</button><p class="mute" id="saved"></p></section>
+<section><h2>Backup</h2><p class="mute">Data stays only in this browser. Copy a backup to keep it safe or move it to another phone.</p><textarea id="backup" rows="3" aria-label="Backup text" placeholder="Paste a backup here to restore it"></textarea><div class="row"><button id="copy">Copy backup</button><button id="restore">Restore</button><button id="erase">Erase all</button></div><p class="mute" id="bmsg"></p></section>
+</div></div>
+<p class="mute">These are calendar-based estimates, not medical advice. Do not use them to prevent pregnancy. See a doctor if periods are very irregular, very painful or heavy, or late with a chance of pregnancy.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id),KEY='luna-v1',DAY=864e5;
+const num=s=>Date.parse(s+'T00:00:00Z')/DAY, iso=n=>new Date(n*DAY).toISOString().slice(0,10);
+const fmt=(n,o={day:'numeric',month:'short'})=>new Date(n*DAY).toLocaleDateString('en-IN',{...o,timeZone:'UTC'});
+const now=new Date(),today=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/DAY;
+const sample=()=>({name:'',cyc:28,len:5,starts:[iso(today-66),iso(today-38),iso(today-9)],logs:{}});
+const valid=d=>d&&Array.isArray(d.starts)&&d.starts.length&&d.starts.every(s=>/^\d{4}-\d\d-\d\d$/.test(s)&&!isNaN(num(s)))&&d.cyc>=18&&d.cyc<=60&&d.len>=1&&d.len<=12&&d.logs&&typeof d.logs=='object';
+let data=null;try{const d=JSON.parse(localStorage.getItem(KEY));if(valid(d))data=d}catch(e){}
+let demo=!data;data=data||sample();
+let sel=today,view=[now.getFullYear(),now.getMonth()],storeOk=true;
+function persist(){demo=false;try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){storeOk=false}}
+// average of the last 6 real gaps; the typed length is used until there is history
+function cycle(){const s=data.starts.map(num),g=s.slice(1).map((v,i)=>v-s[i]).filter(x=>x>=18&&x<=60).slice(-6);return g.length?Math.round(g.reduce((a,b)=>a+b)/g.length):data.cyc}
+function info(n){const s=data.starts.map(num),c=cycle(),last=s[s.length-1];
+ for(const a of s)if(n>=a&&n<a+data.len&&n<=today)return'p';
+ let i=s.length-1;while(i>=0&&s[i]>n)i--;if(i<0)return'';
+ let a=s[i],end=s[i+1];
+ if(end===undefined){const k=Math.max(0,Math.floor((n-a)/c));a+=k*c;end=a+c;if(a>last&&n-a<data.len)return'q';if(a===last&&n>today&&n-a<data.len)return'q'}
+ const o=end-14;return n===o?'o':n>=o-5&&n<=o+1?'f':''}
+function render(){
+ const c=cycle(),s=data.starts.map(num),last=s[s.length-1],day=today-last+1,next=last+c,ov=next-14,left=next-today;
+ $('demo').hidden=!demo;$('hello').textContent=data.name?data.name+"'s cycle":'Luna';$('date').textContent=fmt(today,{weekday:'long',day:'numeric',month:'long'});
+ let phase,tip;
+ if(left<0){phase='Period is late';tip='Log the start date when it comes. Take a test if pregnancy is possible.'}
+ else if(day<=data.len){phase='Period';tip='A heat pad, water, rest and her favourite snack can help.'}
+ else if(today<ov-5){phase='Follicular phase';tip='Energy often rises now. A good time to plan something together.'}
+ else if(today<=ov+1){phase='Fertile window';tip='Pregnancy is most likely during these days.'}
+ else{phase='Luteal phase';tip='PMS can show up. Be patient and ask how she is feeling.'}
+ const R=90,C=110,pt=a=>[C+R*Math.sin(a),C-R*Math.cos(a)];
+ const arc=(from,days,col)=>{const [x,y]=pt(from/c*2*Math.PI),[X,Y]=pt((from+days)/c*2*Math.PI);return`<path d="M${x} ${y}A${R} ${R} 0 ${days>c/2?1:0} 1 ${X} ${Y}" fill="none" stroke="var(${col})" stroke-width="18"/>`};
+ const [mx,my]=pt((Math.min(day,c)-.5)/c*2*Math.PI);
+ $('ring').setAttribute('aria-label',`Cycle day ${day}, ${phase}`);
+ $('ring').innerHTML=`<circle cx="110" cy="110" r="90" fill="none" stroke="var(--line)" stroke-width="18"/>${arc(0,data.len,'--period')}${arc(c-19,7,'--fert')}${arc(c-14,1,'--ov')}<circle cx="${mx}" cy="${my}" r="10" fill="var(--card)" stroke="var(--fg)" stroke-width="4"/><g text-anchor="middle" fill="var(--fg)"><text x="110" y="88" font-size="13">Cycle day</text><text x="110" y="132" font-size="46" style="font-family:var(--display)">${day}</text><text x="110" y="156" font-size="13" font-weight="700">${phase}</text></g>`;
+ $('tip').textContent=tip;
+ const row=(a,b)=>`<div><dt>${a}</dt><dd>${b}</dd></div>`;
+ $('facts').innerHTML=row('Next period',fmt(next)+(left>0?` (in ${left} days)`:left===0?' (today)':` (${-left} days late)`))+row('Ovulation',fmt(ov))+row('Fertile window',fmt(ov-5)+' – '+fmt(ov+1))+row('Average cycle',c+' days')+row('Period length',data.len+' days');
+ const base=Math.max(next,today);
+ $('next').innerHTML=[0,1,2,3].map(k=>{const a=base+k*c;return row('Period '+fmt(a),'Ovulation '+fmt(a+c-14))}).join('');
+ const [y,m]=view,first=Date.UTC(y,m,1)/DAY,count=new Date(Date.UTC(y,m+1,0)).getUTCDate();
+ $('month').textContent=fmt(first,{month:'long',year:'numeric'});
+ let h=['S','M','T','W','T','F','S'].map(d=>`<span>${d}</span>`).join('')+'<span></span>'.repeat(new Date(first*DAY).getUTCDay());
+ const names={p:'period',q:'expected period',f:'fertile',o:'ovulation'};
+ for(let d=0;d<count;d++){const n=first+d,t=info(n);h+=`<button data-n="${n}" class="${t} ${n===today?'today':''} ${n===sel?'sel':''} ${data.logs[iso(n)]?.length?'note':''}" aria-label="${fmt(n)} ${names[t]||''}">${d+1}</button>`}
+ $('cal').innerHTML=h;
+ const k=iso(sel),isStart=data.starts.includes(k);
+ $('daytitle').textContent=sel===today?'Today':fmt(sel,{day:'numeric',month:'long'});
+ $('mark').textContent=isStart?'Remove period start':'Period started this day';$('mark').hidden=sel>today;
+ $('chips').innerHTML=['Cramps','Headache','Bloating','Acne','Tired','Cravings','Happy','Low mood','Irritable','Heavy flow','Light flow'].map(x=>`<button aria-pressed="${!!data.logs[k]?.includes(x)}">${x}</button>`).join('');
+}
+function fill(){$('name').value=demo?'':data.name;$('last').value=demo?'':data.starts.at(-1);$('last').max=iso(today);$('cyc').value=data.cyc;$('len').value=data.len}
+// first real entry replaces the example data
+function own(){if(demo){data={name:'',cyc:28,len:5,starts:[],logs:{}}}}
+$('cal').onclick=e=>{const n=e.target.dataset.n;if(n){sel=+n;$('msg').textContent='';render()}};
+$('prev').onclick=()=>{view=[view[1]?view[0]:view[0]-1,(view[1]+11)%12];render()};
+$('fwd').onclick=()=>{view=[view[1]==11?view[0]+1:view[0],(view[1]+1)%12];render()};
+$('mark').onclick=()=>{const k=iso(sel);$('msg').textContent='';
+ if(demo){own();data.starts=[k]}
+ else if(data.starts.includes(k)){if(data.starts.length==1){$('msg').textContent='Keep at least one start date. Add the correct one first.';return}data.starts=data.starts.filter(x=>x!==k)}
+ else if(data.starts.some(x=>Math.abs(num(x)-sel)<10)){$('msg').textContent='Another start is within 10 days. Remove that one first.';return}
+ else data.starts=[...data.starts,k].sort();
+ persist();fill();render()};
+$('chips').onclick=e=>{if(e.target.tagName!='BUTTON')return;if(demo){$('msg').textContent='Save your details first, then log symptoms.';return}
+ const k=iso(sel),x=e.target.textContent,l=data.logs[k]||[];data.logs[k]=l.includes(x)?l.filter(v=>v!==x):[...l,x];persist();render()};
+$('save').onclick=()=>{const l=$('last').value,c=+$('cyc').value,p=+$('len').value;
+ if(!l||num(l)>today||!(c>=18&&c<=60)||!(p>=1&&p<=12)){$('saved').textContent='Enter a past start date, a cycle of 18–60 days and a period of 1–12 days.';return}
+ own();const latest=data.starts.at(-1);
+ if(l!==latest){data.starts=[...data.starts.filter(x=>num(x)<=num(l)-10),l].sort()}
+ Object.assign(data,{name:$('name').value.trim(),cyc:Math.round(c),len:Math.round(p)});persist();render();
+ $('saved').textContent=storeOk?'Saved on this device.':'This browser blocked saving. Copy a backup before closing.'};
+$('start').onclick=()=>{$('settings').scrollIntoView({behavior:'smooth'});$('last').focus({preventScroll:true})};
+$('copy').onclick=()=>{if(demo){$('bmsg').textContent='Nothing to back up yet.';return}const t=$('backup');t.value=JSON.stringify(data);const sl=()=>{t.select();$('bmsg').textContent='Text selected. Copy it now.'};
+ navigator.clipboard?navigator.clipboard.writeText(t.value).then(()=>$('bmsg').textContent='Backup copied.',sl):sl()};
+$('restore').onclick=()=>{try{const d=JSON.parse($('backup').value);if(!valid(d))throw 0;d.starts.sort();d.name=String(d.name||'');data=d;persist();fill();render();$('bmsg').textContent='Backup restored.'}catch(e){$('bmsg').textContent='That is not a valid backup. Paste the full copied text.'}};
+let armed=false;$('erase').onclick=()=>{if(!armed){armed=true;$('erase').textContent='Tap again to erase';return}armed=false;$('erase').textContent='Erase all';try{localStorage.removeItem(KEY)}catch(e){}demo=true;data=sample();fill();render()};
+fill();render();
+</script>
+</body></html>
